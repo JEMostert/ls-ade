@@ -89,14 +89,17 @@ export function LabServantEnvironmentListItem({
     <li
       className={cn(
         "flex items-center gap-0.5 rounded-lg",
-        current ? "bg-accent" : "hover:bg-accent/50",
+        current ? "bg-accent" : undefined,
         launchActions === null ? undefined : "pe-1",
       )}
     >
       <button
         type="button"
         aria-current={current ? "true" : undefined}
-        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none focus-visible:ring-inset"
+        className={cn(
+          "flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none focus-visible:ring-inset",
+          current ? undefined : "hover:bg-accent/50",
+        )}
         onClick={() => onSelect(environment.id)}
       >
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
