@@ -13,21 +13,12 @@ import {
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { formatBytes } from "../../lib/formatBytes";
 import { useProjects } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import {
@@ -52,12 +43,12 @@ import { Label } from "../ui/label";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { LabServantConfirmNameDialog } from "./LabServantConfirmNameDialog";
 import { afterLabServantJob } from "./labservantNotifications";
 import {
   LABSERVANT_PREFIX,
   labservantCopyBytes,
   labservantCreateProblem,
-  labservantNameConfirmed,
   labservantRequiredBytes,
   normalizeLabServantCity,
   type LabServantCreateProblem,
@@ -66,98 +57,8 @@ import { labservantAct, labservantRead } from "./labservantState";
 import { reportLabServantFailure } from "./labservantUi";
 
 /**
- * @public The panel (T9) uses it for Reset test database and Change client.
- * A destructive LabServant action: it runs only once the exact name is typed.
- */
-export function LabServantConfirmNameDialog({
-  open,
-  name,
-  title,
-  description,
-  confirmLabel,
-  busy = false,
-  children,
-  onCancel,
-  onConfirm,
-}: {
-  readonly open: boolean;
-  /** The name to type, such as `labservant.ghent`. */
-  readonly name: string;
-  readonly title: ReactNode;
-  readonly description: ReactNode;
-  readonly confirmLabel: string;
-  readonly busy?: boolean;
-  /** More choices, between the description and the name field. */
-  readonly children?: ReactNode;
-  readonly onCancel: () => void;
-  readonly onConfirm: () => void;
-}) {
-  const gt = useGT();
-  const id = useId();
-  const [typed, setTyped] = useState("");
-  // The text stays while the dialog animates out, and a reopened dialog starts empty.
-  const [shown, setShown] = useState({ name, open });
-  if (open !== shown.open || (open && name !== shown.name)) {
-    setShown({ name: open ? name : shown.name, open });
-    if (open) setTyped("");
-  }
-  const confirmed = labservantNameConfirmed(typed, shown.name);
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onCancel();
-      }}
-    >
-      <AlertDialogPopup>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (confirmed && !busy) onConfirm();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle>{title}</AlertDialogTitle>
-            <AlertDialogDescription>{description}</AlertDialogDescription>
-            {children}
-            <div className="flex flex-col gap-1.5 pt-2">
-              <label htmlFor={`${id}-name`} className="text-muted-foreground text-sm">
-                <T>
-                  Type{" "}
-                  <Var>
-                    <span className="font-mono text-foreground">{shown.name}</span>
-                  </Var>{" "}
-                  to confirm
-                </T>
-              </label>
-              <Input
-                id={`${id}-name`}
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                spellCheck={false}
-                autoComplete="off"
-                autoFocus
-                aria-label={gt("Environment name")}
-              />
-            </div>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button type="button" variant="outline" />}>
-              <T>Cancel</T>
-            </AlertDialogClose>
-            <Button type="submit" variant="destructive" disabled={!confirmed || busy}>
-              {confirmLabel}
-            </Button>
-          </AlertDialogFooter>
-        </form>
-      </AlertDialogPopup>
-    </AlertDialog>
-  );
-}
-
-/**
- * @public The panel (T9) opens it from its Remove… item.
- * Removes an environment's checkout and databases; its T3 project is kept or archived.
+ * Removes an environment's checkout and databases, from the page's pane and the panel alike. Its
+ * T3 project is kept or archived once the removal finishes.
  */
 export function LabServantRemoveDialog({
   environmentId,
@@ -170,33 +71,35 @@ export function LabServantRemoveDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
-  const [shown, setShown] = useState(environment);
-  if (environment !== null && environment !== shown) setShown(environment);
   const projects = useProjects();
   const canArchive = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const project =
-    shown === null
-      ? undefined
-      : findProjectByPath(
-          projects.filter(
-            (candidate) =>
-              candidate.environmentId === environmentId && candidate.archivedAt == null,
-          ),
-          shown.path,
-        );
   const [archive, setArchive] = useState(false);
   const [busy, setBusy] = useState(false);
   const act = useAtomCommand(labservantAct, { reportFailure: false });
-  const remove = async () => {
-    if (shown === null || busy) return;
+  if (environment === null) return null;
+  const project = findProjectByPath(
+    projects.filter(
+      (candidate) => candidate.environmentId === environmentId && candidate.archivedAt == null,
+    ),
+    environment.path,
+  );
+  const close = () => {
+    setArchive(false);
+    onClose();
+  };
+  const remove = async (confirm: string) => {
+    if (busy) return;
     setBusy(true);
     const result = await act({
       environmentId,
-      input: { _tag: "environment.remove", environmentId: shown.id, confirm: shown.name },
+      input: { _tag: "environment.remove", environmentId: environment.id, confirm },
     });
     setBusy(false);
     if (result._tag === "Failure") {
-      return reportLabServantFailure(gt("Could not remove {name}", { name: shown.name }), result);
+      return reportLabServantFailure(
+        gt("Could not remove {name}", { name: environment.name }),
+        result,
+      );
     }
     if (archive && project !== undefined && result.value._tag === "job") {
       afterLabServantJob(environmentId, result.value.job.id, {
@@ -204,66 +107,65 @@ export function LabServantRemoveDialog({
         projectId: project.id,
       });
     }
-    setArchive(false);
-    onClose();
+    close();
   };
-  const databases =
-    shown === null ? [] : [shown.database, shown.testDatabase, ...shown.otherOwnedDatabases];
-  const changed = shown?.git?.changedFiles ?? 0;
-  const unpushed = shown?.git?.upstream?.ahead ?? 0;
+  const databases = [
+    environment.database,
+    environment.testDatabase,
+    ...environment.otherOwnedDatabases,
+  ];
+  const changed = environment.git?.changedFiles ?? 0;
+  const unpushed = environment.git?.upstream?.ahead ?? 0;
   return (
     <LabServantConfirmNameDialog
-      open={environment !== null}
-      name={shown?.name ?? ""}
-      busy={busy}
       title={
         <T>
-          Remove <Var>{shown?.name}</Var>?
+          Remove <Var>{environment.name}</Var>?
         </T>
       }
       description={
-        <>
-          <T>
-            Permanently deletes this checkout, including uncommitted work, its Herd site and its
-            databases (<Var>{databases.join(", ")}</Var>). The client database it was copied from
-            stays as it is.
-          </T>
+        <T>
+          Permanently deletes this checkout, including uncommitted work, its Herd site and every
+          database it owns. The client database it was copied from stays as it is.
+        </T>
+      }
+      details={
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
           {changed > 0 || unpushed > 0 ? (
-            <span className="mt-1 block font-medium text-destructive-foreground">
+            <p className="font-medium text-destructive-foreground">
               {gt(
                 "{changed, plural, one {# uncommitted file} other {# uncommitted files}} · {unpushed, plural, one {# commit not pushed} other {# commits not pushed}}",
                 { changed, unpushed },
               )}
-            </span>
+            </p>
           ) : null}
-        </>
+          <p className="break-all font-mono">{environment.path}</p>
+          <p className="break-all font-mono">{databases.join(", ")}</p>
+        </div>
       }
+      confirmName={environment.name}
       confirmLabel={gt("Remove environment")}
-      onCancel={() => {
-        setArchive(false);
-        onClose();
-      }}
-      onConfirm={() => void remove()}
+      ready={!busy}
+      onCancel={close}
+      onConfirm={(confirm) => void remove(confirm)}
     >
       {project !== undefined && canArchive ? (
-        <div className="pt-2">
-          <RadioGroup
-            aria-label={gt("Its T3 project")}
-            value={archive ? "archive" : "keep"}
-            onValueChange={(value) => setArchive(value === "archive")}
-          >
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <Radio value="keep" />
-              <T>
-                Keep project <Var>{project.title}</Var>
-              </T>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <Radio value="archive" />
-              <T>Archive project once it's removed</T>
-            </label>
-          </RadioGroup>
-        </div>
+        <RadioGroup
+          aria-label={gt("Its T3 project")}
+          value={archive ? "archive" : "keep"}
+          onValueChange={(value) => setArchive(value === "archive")}
+        >
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <Radio value="keep" />
+            <T>
+              Keep project <Var>{project.title}</Var>
+            </T>
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <Radio value="archive" />
+            <T>Archive project once it's removed</T>
+          </label>
+        </RadioGroup>
       ) : null}
     </LabServantConfirmNameDialog>
   );

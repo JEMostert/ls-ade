@@ -29,6 +29,7 @@ vi.mock(import("./labservantNotifications"), () => ({
 }));
 
 import { LabServantRemoveDialog } from "./LabServantDialogs";
+import { LabServantDialogs } from "./environment/LabServantDialogs";
 
 const ghent: LabServantEnvironment = {
   id: "env-ghent",
@@ -137,5 +138,49 @@ describe("LabServantRemoveDialog", () => {
 
     await expect.element(page.getByRole("button", { name: "Remove environment" })).toBeVisible();
     expect(page.getByRole("radio").query()).toBeNull();
+  });
+
+  it("opens the Keep/Archive choice from the panel's Remove…", async () => {
+    const onClose = setup([project]);
+    const act = vi.fn();
+    await using _screen = await render(
+      <LabServantDialogs
+        environmentId={environmentId}
+        view={{
+          target: ghent.id,
+          environment: ghent,
+          path: ghent.path,
+          ready: true,
+          git: undefined,
+          health: undefined,
+          activeJob: null,
+          lastJob: null,
+        }}
+        dialog={{ kind: "remove" }}
+        onClose={onClose}
+        act={act}
+      />,
+    );
+
+    await expect.element(page.getByRole("radio", { name: /Keep project/ })).toBeChecked();
+    await userEvent.click(page.getByRole("radio", { name: /Archive project/ }));
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "Environment name" }),
+      "labservant.ghent",
+    );
+    await userEvent.click(page.getByRole("button", { name: "Remove environment" }));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(state.act).toHaveBeenCalledWith({
+      environmentId,
+      input: {
+        _tag: "environment.remove",
+        environmentId: "env-ghent",
+        confirm: "labservant.ghent",
+      },
+    });
+    expect(state.afterJob).toHaveBeenCalledWith(environmentId, "job-remove", {
+      kind: "archive-project",
+      projectId: "project-ghent",
+    });
   });
 });
