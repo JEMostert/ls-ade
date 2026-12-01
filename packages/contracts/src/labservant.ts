@@ -725,7 +725,7 @@ export class LabServantRefusal extends Schema.TaggedError<LabServantRefusal>()(
   {
     reason: LabServantRefusalReason,
     environmentName: Schema.optionalKey(Schema.String),
-    detail: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2000))),
+    detail: Schema.optionalKey(Schema.String),
   },
 ) {
   override get message(): string {
