@@ -559,19 +559,21 @@ describe("LabServant", () => {
     () => {
       const events: string[] = [];
       let blockFirstClose: Deferred.Deferred<void> | undefined;
+      let closeEntered: Deferred.Deferred<void> | undefined;
       return withLabServant(
         ({ checkouts, settings, enable, updates }) =>
           Effect.gen(function* () {
             const fileSystem = yield* FileSystem.FileSystem;
             const path = yield* Path.Path;
             yield* enable();
-            blockFirstClose = yield* Deferred.make<void>();
-            // Turning off stalls in its stack sweep, as a slow stack shutdown would.
-            yield* settings.set({ enabled: false });
-            yield* nextSnapshot(updates);
-            yield* Effect.yieldNow;
             const otherRoot = path.join(checkouts.base, "other");
             yield* fileSystem.makeDirectory(otherRoot);
+            blockFirstClose = yield* Deferred.make<void>();
+            const entered = yield* Deferred.make<void>();
+            closeEntered = entered;
+            // Turning off stalls in its stack sweep, as a slow stack shutdown would.
+            yield* settings.set({ enabled: false });
+            yield* Deferred.await(entered);
             yield* settings.set({ enabled: true, environmentsRoot: otherRoot });
             const back = yield* nextEnabledSnapshot(updates);
             expect(back.enabled && back.configured).toEqual({ ok: true });
@@ -583,8 +585,14 @@ describe("LabServant", () => {
               close: Effect.suspend(() => {
                 events.push("close");
                 const block = blockFirstClose;
+                const entered = closeEntered;
                 blockFirstClose = undefined;
-                return block === undefined ? Effect.void : Deferred.await(block);
+                closeEntered = undefined;
+                return block === undefined
+                  ? Effect.void
+                  : Deferred.succeed(entered!, undefined).pipe(
+                      Effect.andThen(Deferred.await(block)),
+                    );
               }),
               open: Effect.sync(() => {
                 events.push("open");
