@@ -128,7 +128,8 @@ function DisabledReason(props: { state: ItemState; children: ReactElement }) {
 /** Everything else the user can do with the environment, behind the header's overflow button. */
 export function LabServantActionsMenu(props: {
   readonly context: LabServantMenuContext;
-  readonly hasThread: boolean;
+  /** A thread lends a T3 terminal that starts in the checkout. */
+  readonly canOpenTerminal: boolean;
   readonly tasks: ReadonlyArray<LabServantTask>;
   readonly handlers: LabServantMenuHandlers;
 }) {
@@ -138,7 +139,7 @@ export function LabServantActionsMenu(props: {
   const { view } = context;
   const target = view.target;
   const environmentId = view.environment?.id;
-  const listed = new Set(labservantActionIds(view, props.hasThread));
+  const listed = new Set(labservantActionIds(view, props.canOpenTerminal));
   const run: Record<LabServantActionId, () => void> = {
     openSite: handlers.openSite,
     loginLink: handlers.openLoginLink,

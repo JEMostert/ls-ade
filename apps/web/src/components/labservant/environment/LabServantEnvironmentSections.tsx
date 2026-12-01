@@ -21,6 +21,7 @@ import { serverEnvironment } from "../../../state/server";
 import { useEnvironmentScope } from "../../../state/session";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { useOpenInPreferredEditor } from "../../../editorPreferences";
+import { RelativeTime } from "../../RelativeTime";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { CollapsibleSectionHeader } from "../../ui/collapsible-section-header";
@@ -279,7 +280,7 @@ function EnvironmentSections(props: {
         menu={
           <LabServantActionsMenu
             context={context}
-            hasThread={thread?.openTerminal != null}
+            canOpenTerminal={thread?.openTerminal != null}
             tasks={snapshot.tasks}
             handlers={handlers}
           />
@@ -334,10 +335,8 @@ function StatusSection(props: {
   const env = view.environment;
   const [jobOutputOpen, setJobOutputOpen] = useState(false);
   const job = view.activeJob;
-  const failedJob =
-    job === null && view.lastJob?.status === "failed" && (env === null || env.status === "failed")
-      ? view.lastJob
-      : null;
+  // The newest finished job's failure stays visible until another job starts.
+  const failedJob = job === null && view.lastJob?.status === "failed" ? view.lastJob : null;
   const devActive = env?.dev !== undefined && env.dev.status !== "stopped";
   return (
     <section aria-label={gt("Status")} className="flex flex-col gap-1.5 px-2 pt-1 pb-2">
@@ -437,9 +436,20 @@ function StatusSection(props: {
         </div>
       ) : null}
       {failedJob !== null ? (
-        <p className="text-2xs text-destructive-foreground">
-          {failedJob.error ?? failedJob.summary ?? failedJob.title}
-        </p>
+        <div className="flex flex-col gap-0.5 rounded-md bg-destructive/8 px-2 py-1.5">
+          <span className="truncate text-xs font-medium">
+            {failedJob.title}
+            {failedJob.finishedAt !== undefined ? (
+              <span className="font-normal text-muted-foreground">
+                {" · "}
+                <RelativeTime timestamp={failedJob.finishedAt} />
+              </span>
+            ) : null}
+          </span>
+          <span className="break-words text-2xs text-destructive-foreground">
+            {failedJob.error ?? failedJob.summary ?? gt("This job failed.")}
+          </span>
+        </div>
       ) : null}
       {env !== null && (devActive || props.devOutputOpen) ? (
         <div className="flex flex-col gap-1">

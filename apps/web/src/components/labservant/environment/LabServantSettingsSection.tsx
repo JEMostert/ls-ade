@@ -131,6 +131,7 @@ export function LabServantSettingsSection(props: {
           id={`labservant-notes-${env.id}`}
           size="sm"
           value={notes}
+          maxLength={2000}
           disabled={!props.canAct}
           placeholder={gt("What you're doing here, such as the issue you're reproducing")}
           onChange={(event) => setNotes(event.target.value)}

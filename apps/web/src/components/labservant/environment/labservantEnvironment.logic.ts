@@ -141,11 +141,10 @@ export type LabServantActionId =
 /** Items the menu lists for this target; others are left out, not disabled. */
 export function labservantActionIds(
   view: LabServantTargetView,
-  hasThread: boolean,
+  canOpenTerminal: boolean,
 ): ReadonlyArray<LabServantActionId> {
   const ids = labservantTargetActionIds(view);
-  // Only a thread has a T3 terminal to open.
-  return hasThread ? ids : ids.filter((id) => id !== "openTerminal");
+  return canOpenTerminal ? ids : ids.filter((id) => id !== "openTerminal");
 }
 
 function labservantTargetActionIds(view: LabServantTargetView): ReadonlyArray<LabServantActionId> {
