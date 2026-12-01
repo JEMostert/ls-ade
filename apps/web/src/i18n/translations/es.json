@@ -13442,5 +13442,13 @@
   "070481bdf0b1eced": "Ya está al día con master.",
   "df81ac93a801fd46": "El stack de desarrollo ya está en ejecución.",
   "85f56fe66d415a70": "El stack de desarrollo no está en ejecución.",
-  "6810de776b2b2b49": "El checkout de origen no terminó de actualizarse."
+  "6810de776b2b2b49": "El checkout de origen no terminó de actualizarse.",
+  "1113c822cf8f9ecc": [
+    "Preferencias que se copiarán: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }

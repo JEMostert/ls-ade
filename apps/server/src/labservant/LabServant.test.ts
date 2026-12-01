@@ -223,6 +223,8 @@ describe("LabServant", () => {
           problem: "Choose the source checkout folder.",
         });
         expect(problem.environments).toEqual([]);
+        // Nothing imported yet: the page offers the LS Manager import, which fills the folders in.
+        expect(problem.importNeeded).toBe(true);
         expect(yield* refusalOf(labservant.act({ _tag: "source.update" }, WEB))).toBe(
           "not-configured",
         );

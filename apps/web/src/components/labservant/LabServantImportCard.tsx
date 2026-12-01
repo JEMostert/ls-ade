@@ -256,6 +256,16 @@ function ImportCard({
 
 function ImportReport({ report }: { readonly report: LabServantImportReport }) {
   const gt = useGT();
+  // The same names the Preferences view shows.
+  const settingLabels: Record<string, string> = {
+    defaultClient: gt("Default client"),
+    cloneProfile: gt("Database copy"),
+    phpVersion: gt("PHP version"),
+    adminUser: gt("Admin user"),
+    startAfterCreate: gt("Start the dev stack after create"),
+    notifyOnJobEnd: gt("Notify when a job ends"),
+  };
+  const settings = report.settings.map((name) => settingLabels[name] ?? name).join(", ");
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border px-3 py-2 text-xs" role="status">
       <p>
@@ -271,9 +281,15 @@ function ImportReport({ report }: { readonly report: LabServantImportReport }) {
       </p>
       {report.settings.length === 0 ? null : (
         <p className="text-muted-foreground">
-          <T>
-            Preferences copied: <Var>{report.settings.join(", ")}</Var>
-          </T>
+          {report.imported ? (
+            <T>
+              Preferences copied: <Var>{settings}</Var>
+            </T>
+          ) : (
+            <T>
+              Preferences to copy: <Var>{settings}</Var>
+            </T>
+          )}
         </p>
       )}
       {report.mismatches.length === 0 ? null : (

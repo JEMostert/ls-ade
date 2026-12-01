@@ -13454,5 +13454,13 @@
   "070481bdf0b1eced": "Redan i fas med master.",
   "df81ac93a801fd46": "Utvecklingsstacken körs redan.",
   "85f56fe66d415a70": "Utvecklingsstacken körs inte.",
-  "6810de776b2b2b49": "Uppdateringen av källans checkout slutfördes inte."
+  "6810de776b2b2b49": "Uppdateringen av källans checkout slutfördes inte.",
+  "1113c822cf8f9ecc": [
+    "Inställningar som kopieras: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }

@@ -307,17 +307,19 @@ const make = Effect.gen(function* () {
       yield* stopMonitor;
       return yield* problem(new LabServantRefusal({ reason: "ls-manager-running" }).message);
     }
-    const activated = yield* core.activate(resolved).pipe(Effect.exit);
-    if (Exit.isFailure(activated)) {
-      yield* stopMonitor;
-      const failure = Option.getOrUndefined(Exit.findErrorOption(activated));
-      return yield* problem(failure?.message ?? "LabServant couldn't start.");
-    }
+    // The state folder doesn't depend on the checkout folders: holding it first lets the
+    // page offer the LS Manager import, which fills those folders in, before they are set.
     const acquired = yield* store.acquire.pipe(Effect.exit);
     if (Exit.isFailure(acquired)) {
       yield* stopMonitor;
       const failure = Option.getOrUndefined(Exit.findErrorOption(acquired));
       return yield* problem(failure?.message ?? "LabServant couldn't read its state.");
+    }
+    const activated = yield* core.activate(resolved).pipe(Effect.exit);
+    if (Exit.isFailure(activated)) {
+      yield* stopMonitor;
+      const failure = Option.getOrUndefined(Exit.findErrorOption(activated));
+      return yield* problem(failure?.message ?? "LabServant couldn't start.");
     }
     if (!repaired) {
       repaired = true;
@@ -448,7 +450,10 @@ const make = Effect.gen(function* () {
         enabled: true as const,
         configured: { ok: false, problem: current.problem },
         capabilities: current.capabilities,
-        importNeeded: false,
+        importNeeded: yield* store.read.pipe(
+          Effect.map(importNeededFor),
+          Effect.orElseSucceed(() => false),
+        ),
         source: sourceState(current.resolved, undefined, observed),
         environments: [],
         jobs: [],

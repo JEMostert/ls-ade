@@ -13447,5 +13447,13 @@
   "070481bdf0b1eced": "Bereits auf dem Stand von master.",
   "df81ac93a801fd46": "Der Dev-Stack läuft bereits.",
   "85f56fe66d415a70": "Der Dev-Stack läuft nicht.",
-  "6810de776b2b2b49": "Die Aktualisierung des Quell-Checkouts wurde nicht abgeschlossen."
+  "6810de776b2b2b49": "Die Aktualisierung des Quell-Checkouts wurde nicht abgeschlossen.",
+  "1113c822cf8f9ecc": [
+    "Zu übernehmende Einstellungen: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }

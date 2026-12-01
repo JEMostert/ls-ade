@@ -13456,5 +13456,13 @@
   "070481bdf0b1eced": "Already up to date with master.",
   "df81ac93a801fd46": "The dev stack is already running.",
   "85f56fe66d415a70": "The dev stack isn't running.",
-  "6810de776b2b2b49": "The source checkout didn't finish updating."
+  "6810de776b2b2b49": "The source checkout didn't finish updating.",
+  "1113c822cf8f9ecc": [
+    "Preferences to copy: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }

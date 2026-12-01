@@ -13447,5 +13447,13 @@
   "070481bdf0b1eced": "Déjà à jour avec master.",
   "df81ac93a801fd46": "La stack de dev est déjà en cours d’exécution.",
   "85f56fe66d415a70": "La stack de dev n’est pas en cours d’exécution.",
-  "6810de776b2b2b49": "La mise à jour du checkout source n’a pas abouti."
+  "6810de776b2b2b49": "La mise à jour du checkout source n’a pas abouti.",
+  "1113c822cf8f9ecc": [
+    "Préférences à copier : ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ]
 }
