@@ -13468,5 +13468,8 @@
   "ace462e2a7493384": "Open site in system browser",
   "e940546954c31dae": "Open site in {browser}",
   "afdc4449978e089c": "Open in {browser}",
-  "c88cee71fce5b655": "Log in"
+  "c88cee71fce5b655": "Log in",
+  "8f7c5e9a5c934b86": "Open {name} site",
+  "969cc8c25d17409e": "Open {name} in {browser}",
+  "95b1f92759f0a430": "Log in to {name}"
 }

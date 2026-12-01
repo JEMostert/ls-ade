@@ -11,7 +11,7 @@ import {
   type LabServantEnvironmentStatus,
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { ExternalLinkIcon, LogInIcon, SquareCodeIcon } from "lucide-react";
+import { SquareCodeIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { openUrlInPreview } from "../../../browser/openFileInPreview";
@@ -25,16 +25,13 @@ import { useAtomCommand } from "../../../state/use-atom-command";
 import { useOpenInPreferredEditor } from "../../../editorPreferences";
 import { RelativeTime } from "../../RelativeTime";
 import { Badge } from "../../ui/badge";
-import { Button, type ButtonSize, type ButtonVariant } from "../../ui/button";
-import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
+import { Button } from "../../ui/button";
 import { toastManager } from "../../ui/toast";
-import { LABSERVANT_BROWSER_NAMES } from "../labservantBrowser";
+import { LabServantBrowserActions, LaunchButton } from "../LabServantBrowserActions";
 import { useLabServantSnapshot } from "../labservantState";
 import { LabServantActionsMenu } from "./LabServantActionsMenu";
 import { type LabServantDialog, LabServantDialogs } from "./LabServantDialogs";
 import {
-  LABSERVANT_DISABLED_REASONS,
-  type ItemState,
   labservantActionState,
   labservantClientName,
   type LabServantHealthFix,
@@ -163,11 +160,6 @@ function EnvironmentSections(props: {
     canOpenEditor: canOperateEditor && availableEditors.length > 0,
   };
   const fire = (action: LabServantAction) => void act(action);
-  const launchState: ItemState = !canAct
-    ? "permission"
-    : snapshot.capabilities.finder
-      ? null
-      : "unavailable";
 
   const openUrl = async (url: string) => {
     if (thread !== null) {
@@ -288,14 +280,24 @@ function EnvironmentSections(props: {
         onDevOutputOpenChange={setDevOutputOpen}
         launchActions={
           view.environment?.status === "ready" ? (
-            <LaunchActions
-              environment={view.environment}
-              browser={props.browser}
-              state={launchState}
-              editorState={labservantActionState("openEditor", context)}
-              openEditor={handlers.openEditor}
-              act={fire}
-            />
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <LabServantBrowserActions
+                environment={view.environment}
+                browser={props.browser}
+                canAct={canAct}
+                finderAvailable={snapshot.capabilities.finder}
+                act={fire}
+              />
+              <LaunchButton
+                size="icon-xs"
+                variant="outline"
+                state={labservantActionState("openEditor", context)}
+                label={gt("Open in editor")}
+                onClick={handlers.openEditor}
+              >
+                <SquareCodeIcon />
+              </LaunchButton>
+            </div>
           ) : null
         }
         menu={
@@ -495,69 +497,4 @@ function StatusSection(props: {
       ) : null}
     </section>
   );
-}
-
-function LaunchActions(props: {
-  readonly environment: NonNullable<LabServantTargetView["environment"]>;
-  readonly browser: LabServantBrowser;
-  readonly state: ItemState;
-  readonly editorState: ItemState;
-  readonly openEditor: () => void;
-  readonly act: (action: LabServantAction) => void;
-}) {
-  const gt = useGT();
-  const { environment, browser } = props;
-  const open = (login: boolean) =>
-    props.act({ _tag: "openInBrowser", environmentId: environment.id, login });
-
-  return (
-    <div className="flex flex-wrap gap-1.5 pt-1">
-      {environment.siteUrl ? (
-        <LaunchButton size="xs" state={props.state} onClick={() => open(false)}>
-          <ExternalLinkIcon />
-          {browser === "default"
-            ? gt("Open site")
-            : gt("Open in {browser}", { browser: LABSERVANT_BROWSER_NAMES[browser] })}
-        </LaunchButton>
-      ) : null}
-      <LaunchButton size="xs" variant="outline" state={props.state} onClick={() => open(true)}>
-        <LogInIcon />
-        {gt("Log in")}
-      </LaunchButton>
-      <LaunchButton
-        size="icon-xs"
-        variant="outline"
-        state={props.editorState}
-        label={gt("Open in editor")}
-        onClick={props.openEditor}
-      >
-        <SquareCodeIcon />
-      </LaunchButton>
-    </div>
-  );
-}
-
-function LaunchButton(props: {
-  readonly size: ButtonSize;
-  readonly variant?: ButtonVariant;
-  readonly state: ItemState;
-  readonly label?: string;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) {
-  const resolve = useMessages();
-  const button = (
-    <Button
-      size={props.size}
-      variant={props.variant ?? "default"}
-      aria-label={props.label}
-      aria-disabled={props.state === null ? undefined : true}
-      onClick={props.state === null ? props.onClick : undefined}
-    >
-      {props.children}
-    </Button>
-  );
-  const tooltip =
-    props.state === null ? props.label : resolve(LABSERVANT_DISABLED_REASONS[props.state]);
-  return tooltip === undefined ? button : <SharedTooltipTrigger render={button} label={tooltip} />;
 }

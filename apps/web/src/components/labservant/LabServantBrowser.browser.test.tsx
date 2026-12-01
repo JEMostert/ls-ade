@@ -123,6 +123,50 @@ it("opens the selected environment's site and login page in the configured brows
   });
 });
 
+it("launches a ready environment from its row without selecting it", async () => {
+  state.act.mockReset().mockResolvedValue(null);
+  const snapshot = makeSnapshot();
+  const ghent = snapshot.environments[0]!;
+  const kyoto = {
+    ...ghent,
+    id: "kyoto",
+    name: "labservant.kyoto",
+    path: "/work/labservant.kyoto",
+    siteUrl: "https://labservant.kyoto.test",
+  };
+  state.snapshot = { ...snapshot, environments: [ghent, kyoto] };
+  await using screen = await render(
+    <div className="w-[360px]">
+      <LabServantPanel
+        threadRef={scopeThreadRef(serverId, ThreadId.make("chat-list-launch"))}
+        workspaceRoot={null}
+        visible
+        onOpenTerminal={null}
+      />
+    </div>,
+  );
+  const list = screen.getByRole("navigation", { name: "LabServant environments" });
+  const selectGhent = list.getByRole("button", { name: /ready ghent$/i });
+  const open = list.getByRole("button", { name: "Open labservant.kyoto in Chrome" });
+  const login = list.getByRole("button", { name: "Log in to labservant.kyoto" });
+  await expect.element(selectGhent).toHaveAttribute("aria-current", "true");
+  await userEvent.click(open);
+  expect(state.act).toHaveBeenNthCalledWith(1, {
+    _tag: "openInBrowser",
+    environmentId: "kyoto",
+    login: false,
+  });
+  await userEvent.tab();
+  await expect.element(login).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  expect(state.act).toHaveBeenNthCalledWith(2, {
+    _tag: "openInBrowser",
+    environmentId: "kyoto",
+    login: true,
+  });
+  await expect.element(selectGhent).toHaveAttribute("aria-current", "true");
+});
+
 it("starts on each chat's own checkout and keeps navigation local to that chat", async () => {
   const snapshot = makeSnapshot();
   const ghent = snapshot.environments[0]!;

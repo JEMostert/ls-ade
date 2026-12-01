@@ -1,8 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   EnvironmentId,
   LABSERVANT_SOURCE_TARGET,
+  type LabServantAction,
+  type LabServantBrowser,
   type LabServantEnabledSnapshot,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -27,6 +28,8 @@ import {
 import { LabServantImportCard } from "./LabServantImportCard";
 import { LabServantJobFeed, LabServantJobListItem, LabServantNoJob } from "./LabServantJobsView";
 import { LabServantThreadContext } from "./environment/labservantThreadContext";
+import { useLabServantAct } from "./environment/useLabServantCommands";
+import { LabServantBrowserActions } from "./LabServantBrowserActions";
 import {
   shortLabServantName,
   sortLabServantEnvironments,
@@ -35,11 +38,7 @@ import {
 } from "./labservantPage.logic";
 import { useLabServantPanelStore } from "./labservantPanelStore";
 import { LabServantPreferences } from "./LabServantPreferences";
-import {
-  labservantAct,
-  useLabServantEnvironmentIds,
-  useLabServantSnapshot,
-} from "./labservantState";
+import { useLabServantEnvironmentIds, useLabServantSnapshot } from "./labservantState";
 import { labservantTargetFor } from "./labservantState.logic";
 import { LabServantEmpty } from "./labservantUi";
 
@@ -107,7 +106,7 @@ export function LabServantPanel(props: {
   const env = environmentId === null ? {} : { env: environmentId };
   const preferences = search.view === "settings";
   const { create: _create, ...withoutCreate } = search;
-  const canAct = useAtomValue(labservantAct.permissionAtom(environmentId ?? NO_ENVIRONMENT));
+  const { canAct, act } = useLabServantAct(environmentId ?? NO_ENVIRONMENT);
   const settings = useServerConfigs().get(environmentId ?? NO_ENVIRONMENT)?.settings.labservant;
   const canCreate = snapshot !== null && snapshot.configured.ok && canAct && !preferences;
   const thread: ThreadLink = {
@@ -243,6 +242,9 @@ export function LabServantPanel(props: {
           key={environmentId}
           environmentId={environmentId}
           snapshot={snapshot}
+          browser={settings?.browser ?? "default"}
+          canAct={canAct}
+          act={act}
           search={withoutCreate}
           env={env}
           select={navigate}
@@ -267,6 +269,9 @@ export function LabServantPanel(props: {
 function LabServantBody({
   environmentId,
   snapshot,
+  browser,
+  canAct,
+  act,
   search,
   env,
   select,
@@ -274,6 +279,9 @@ function LabServantBody({
 }: {
   readonly environmentId: EnvironmentId;
   readonly snapshot: LabServantEnabledSnapshot;
+  readonly browser: LabServantBrowser;
+  readonly canAct: boolean;
+  readonly act: (action: LabServantAction) => void;
   readonly search: LabServantSearch;
   readonly env: { readonly env?: string };
   readonly select: (next: LabServantSearch) => void;
@@ -459,6 +467,18 @@ function LabServantBody({
                     environment={environment}
                     job={jobOf(environment.activeJobId)}
                     current={environment.id === currentEnvironment}
+                    launchActions={
+                      environment.status === "ready" ? (
+                        <LabServantBrowserActions
+                          environment={environment}
+                          browser={browser}
+                          canAct={canAct}
+                          finderAvailable={snapshot.capabilities.finder}
+                          act={act}
+                          compact
+                        />
+                      ) : null
+                    }
                     onSelect={(id) => select({ ...env, environment: id })}
                   />
                 ))}

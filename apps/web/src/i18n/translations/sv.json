@@ -13466,5 +13466,8 @@
   "ace462e2a7493384": "Öppna webbplatsen i standardwebbläsaren",
   "e940546954c31dae": "Öppna webbplatsen i {browser}",
   "afdc4449978e089c": "Öppna i {browser}",
-  "c88cee71fce5b655": "Logga in"
+  "c88cee71fce5b655": "Logga in",
+  "8f7c5e9a5c934b86": "Öppna webbplatsen för {name}",
+  "969cc8c25d17409e": "Öppna {name} i {browser}",
+  "95b1f92759f0a430": "Logga in på {name}"
 }

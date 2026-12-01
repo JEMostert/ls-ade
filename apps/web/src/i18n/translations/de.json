@@ -13459,5 +13459,8 @@
   "ace462e2a7493384": "Website im Standardbrowser öffnen",
   "e940546954c31dae": "Website in {browser} öffnen",
   "afdc4449978e089c": "In {browser} öffnen",
-  "c88cee71fce5b655": "Anmelden"
+  "c88cee71fce5b655": "Anmelden",
+  "8f7c5e9a5c934b86": "Website von {name} öffnen",
+  "969cc8c25d17409e": "{name} in {browser} öffnen",
+  "95b1f92759f0a430": "Bei {name} anmelden"
 }
