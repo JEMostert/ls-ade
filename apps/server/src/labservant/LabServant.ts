@@ -222,6 +222,8 @@ const make = Effect.gen(function* () {
   let phase: Phase = { _tag: "disabled" };
   let monitorFiber: Fiber.Fiber<never> | undefined;
   let repaired = false;
+  /** The folders Core is activated for; jobs running there drain before they change. */
+  let activeFolders: EnabledResolved | undefined;
 
   const setPhase = (next: Phase) =>
     Effect.suspend(() => {
@@ -284,12 +286,13 @@ const make = Effect.gen(function* () {
 
   const enable = Effect.fn("LabServant.enable")(function* (resolved: EnabledResolved) {
     const previous = phase;
+    // Accepted jobs keep the folders they started with, also across an off and on in between.
     if (
-      previous._tag === "ready" &&
-      !LabServantSettings.samePaths(previous.resolved, resolved) &&
+      activeFolders !== undefined &&
+      !LabServantSettings.samePaths(activeFolders, resolved) &&
       (yield* jobs.hasActive)
     ) {
-      yield* setPhase({ ...previous, switching: true });
+      if (previous._tag === "ready") yield* setPhase({ ...previous, switching: true });
       yield* jobs.awaitIdle;
     }
     if (
@@ -325,6 +328,7 @@ const make = Effect.gen(function* () {
       repaired = true;
       yield* runRepairs;
     }
+    activeFolders = resolved;
     yield* setPhase({
       _tag: "ready",
       resolved,
@@ -336,12 +340,15 @@ const make = Effect.gen(function* () {
   });
 
   const disable = Effect.gen(function* () {
+    // New work is refused at once; accepted jobs finish with the checkout context they had.
+    yield* setPhase({ _tag: "disabled" });
     yield* stopMonitor;
     // A stack left running would show as stopped after turning on again, out of reach.
     yield* devStacks.stopAll;
-    yield* core.deactivate;
     yield* observations.clear;
-    yield* setPhase({ _tag: "disabled" });
+    yield* jobs.awaitIdle;
+    yield* core.deactivate;
+    activeFolders = undefined;
   });
 
   const apply = (resolved: LabServantSettings.ResolvedLabServant): Effect.Effect<void> =>
@@ -746,6 +753,8 @@ const make = Effect.gen(function* () {
               ? Effect.fail(new LabServantRefusal({ reason: "ls-manager-running" }))
               : imports.run(action),
           ),
+          // Adopted records may carry an unfinished swap, rename or return to master.
+          Effect.tap((report) => (report.imported ? runRepairs : Effect.void)),
           Effect.map((report): LabServantActionResult => ({ _tag: "import", report })),
         );
     }

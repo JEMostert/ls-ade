@@ -13450,5 +13450,9 @@
       "k": "_gt_value_1",
       "v": "v"
     }
-  ]
+  ],
+  "60211e7443f8fe02": "Otro archivo de estado de LS Manager",
+  "1a63b8d63a4b0f86": "Buscar",
+  "99d1c1dc5365a618": "No hay ningún archivo de estado de LS Manager legible en esa ruta absoluta.",
+  "7aed55f4f4626660": "¿El estado de LS Manager está en otro sitio? Escribe la ruta completa de su state.json."
 }

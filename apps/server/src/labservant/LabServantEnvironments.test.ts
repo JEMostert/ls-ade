@@ -11,8 +11,10 @@ import {
   type LabServantUpdate,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
@@ -805,6 +807,29 @@ describe("LabServantEnvironments creation", () => {
           "client-unavailable",
         );
         expect((yield* store.read).jobs).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect("two requests for the same free name create one environment", () =>
+    withEnvironments(({ environments, store, jobs }) =>
+      Effect.gen(function* () {
+        const outcomes = yield* Effect.all(
+          [
+            environments.create({ name: "delft", client: "GLOBEX" }).pipe(Effect.exit),
+            environments.create({ name: "delft", client: "GLOBEX" }).pipe(Effect.exit),
+          ],
+          { concurrency: 2 },
+        );
+        expect(outcomes.filter(Exit.isSuccess)).toHaveLength(1);
+        const refused = outcomes.find(Exit.isFailure);
+        const error =
+          refused === undefined ? undefined : Option.getOrUndefined(Exit.findErrorOption(refused));
+        expect(isLabServantRefusal(error) ? error.reason : error).toBe("name-taken");
+        yield* jobs.awaitIdle;
+        expect(
+          (yield* store.read).environments.filter((env) => env.name === "labservant.delft"),
+        ).toHaveLength(1);
       }),
     ),
   );

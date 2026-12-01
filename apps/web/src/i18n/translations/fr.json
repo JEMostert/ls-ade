@@ -13455,5 +13455,9 @@
       "k": "_gt_value_1",
       "v": "v"
     }
-  ]
+  ],
+  "60211e7443f8fe02": "Autre fichier d’état de LS Manager",
+  "1a63b8d63a4b0f86": "Rechercher",
+  "99d1c1dc5365a618": "Aucun fichier d’état LS Manager lisible à ce chemin absolu.",
+  "7aed55f4f4626660": "L’état de LS Manager se trouve ailleurs ? Saisissez le chemin complet de son state.json."
 }

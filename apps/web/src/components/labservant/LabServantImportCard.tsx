@@ -13,6 +13,7 @@ import { useServerConfigs } from "../../state/entities";
 import { SettingsScopeProvider } from "../settings/SettingsScopeContext";
 import { useUpdateScopedSettings } from "../settings/useScopedSettings";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
 import { labservantAct, labservantRead } from "./labservantState";
@@ -58,18 +59,41 @@ function ImportCard({
   const [picked, setPicked] = useState<string | null>(null);
   const [report, setReport] = useState<LabServantImportReport | null>(null);
   const [busy, setBusy] = useState(false);
+  // State files outside LS Manager's usual folders, typed by the person.
+  const [typedPaths, setTypedPaths] = useState<ReadonlyArray<string>>([]);
+  const [typed, setTyped] = useState("");
+  const [typedMissing, setTypedMissing] = useState(false);
+  const fetchCandidates = (target: EnvironmentId, paths: ReadonlyArray<string>) =>
+    read({ environmentId: target, input: { _tag: "importCandidates", paths: [...paths] } }).then(
+      (result) => {
+        if (result._tag !== "Success" || result.value._tag !== "importCandidates") {
+          reportLabServantFailure(gt("Could not look for LS Manager's state"), result);
+          return null;
+        }
+        setCandidates(result.value.candidates);
+        return result.value;
+      },
+    );
   const load = useEffectEvent((target: EnvironmentId) => {
-    void read({ environmentId: target, input: { _tag: "importCandidates" } }).then((result) => {
-      if (result._tag !== "Success" || result.value._tag !== "importCandidates") {
-        setCandidates([]);
-        reportLabServantFailure(gt("Could not look for LS Manager's state"), result);
-        return;
-      }
-      const { candidates: found, defaultPath } = result.value;
-      setCandidates(found);
-      setPicked((current) => current ?? defaultPath);
+    void fetchCandidates(target, typedPaths).then((found) => {
+      if (found === null) return setCandidates((current) => current ?? []);
+      setPicked((current) => current ?? found.defaultPath);
     });
   });
+  const lookAt = async () => {
+    const stateFile = typed.trim();
+    if (stateFile === "") return;
+    const paths = typedPaths.includes(stateFile) ? typedPaths : [...typedPaths, stateFile];
+    setTypedPaths(paths);
+    const found = await fetchCandidates(environmentId, paths);
+    if (found === null) return;
+    const offered = found.candidates.some((entry) => entry.path === stateFile);
+    setTypedMissing(!offered);
+    if (!offered) return;
+    setPicked(stateFile);
+    setReport(null);
+    setTyped("");
+  };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lists LS Manager's state files on the server when the card shows
   useEffect(() => load(environmentId), [environmentId]);
 
@@ -249,6 +273,39 @@ function ImportCard({
             </div>
           </div>
         )}
+        <form
+          className="mt-4 flex flex-col gap-1.5 border-t pt-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void lookAt();
+          }}
+        >
+          <div className="flex gap-2">
+            <Input
+              size="sm"
+              className="min-w-0 flex-1"
+              value={typed}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                setTypedMissing(false);
+              }}
+              placeholder="/path/to/state.json"
+              aria-label={gt("Another LS Manager state file")}
+            />
+            <Button size="sm" variant="outline" type="submit" disabled={typed.trim() === ""}>
+              <T context="verb, button, look for a file at the typed path">Look</T>
+            </Button>
+          </div>
+          {typedMissing ? (
+            <p role="alert" className="text-xs text-destructive-foreground">
+              <T>No readable LS Manager state file at that absolute path.</T>
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              <T>Is LS Manager's state somewhere else? Enter the full path of its state.json.</T>
+            </p>
+          )}
+        </form>
       </section>
     </div>
   );

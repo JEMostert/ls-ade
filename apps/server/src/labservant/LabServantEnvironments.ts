@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
@@ -766,7 +767,10 @@ const make = Effect.gen(function* () {
 
   // ── Actions ──
 
-  const create = Effect.fn("LabServantEnvironments.create")(function* (input: {
+  // Two requests for one free name must not both pass the checks before either is saved.
+  const creating = yield* Semaphore.make(1);
+
+  const createReserved = Effect.fn("LabServantEnvironments.create")(function* (input: {
     readonly name: string;
     readonly client: string;
     readonly branch?: string;
@@ -837,6 +841,9 @@ const make = Effect.gen(function* () {
       yield* startDevAfter(job, (finished) => finished.status === "done");
     return job;
   });
+
+  const create = (input: Parameters<typeof createReserved>[0]) =>
+    creating.withPermits(1)(createReserved(input));
 
   const recovery = Effect.fn("LabServantEnvironments.recovery")(function* (env: StoredEnvironment) {
     if (env.status !== "failed") return undefined;

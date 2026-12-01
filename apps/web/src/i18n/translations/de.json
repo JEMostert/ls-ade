@@ -13455,5 +13455,9 @@
       "k": "_gt_value_1",
       "v": "v"
     }
-  ]
+  ],
+  "60211e7443f8fe02": "Andere Statusdatei von LS Manager",
+  "1a63b8d63a4b0f86": "Suchen",
+  "99d1c1dc5365a618": "Unter diesem absoluten Pfad gibt es keine lesbare Statusdatei von LS Manager.",
+  "7aed55f4f4626660": "Liegt der Status von LS Manager woanders? Gib den vollständigen Pfad seiner state.json ein."
 }

@@ -24,6 +24,8 @@ import {
   TestSettings,
   type TestLayerOptions,
 } from "./LabServant.testkit.ts";
+import * as LabServantCommitTests from "./LabServantCommitTests.ts";
+import * as LabServantCore from "./LabServantCore.ts";
 import * as LabServantEnvironments from "./LabServantEnvironments.ts";
 import * as LabServantExec from "./LabServantExec.ts";
 import * as LabServantJobs from "./LabServantJobs.ts";
@@ -119,6 +121,7 @@ const withLabServant = <A, E>(
     A,
     E,
     | LabServant.LabServant
+    | LabServantCore.LabServantCore
     | LabServantJobs.LabServantJobs
     | LabServantStore.LabServantStore
     | LabServantObservations.LabServantObservations
@@ -479,6 +482,76 @@ describe("LabServant", () => {
       }),
     ),
   );
+
+  it.effect(
+    "turning off refuses new work at once and lets accepted jobs finish with their folders, also across off and on",
+    () =>
+      withLabServant(({ checkouts, settings, enable, updates, labservant }) =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          yield* enable();
+          const jobs = yield* LabServantJobs.LabServantJobs;
+          const core = yield* LabServantCore.LabServantCore;
+          const release = yield* Deferred.make<void>();
+          const sawSource = yield* Deferred.make<string>();
+          const job = yield* jobs.enqueue("source", { kind: "x", title: "long" }, () =>
+            Deferred.await(release).pipe(
+              Effect.andThen(core.context),
+              Effect.flatMap((context) => Deferred.succeed(sawSource, context.root)),
+              Effect.asVoid,
+            ),
+          );
+          yield* settings.set({ enabled: false });
+          const off = yield* nextSnapshot(updates);
+          expect(off.enabled).toBe(false);
+          expect(yield* refusalOf(labservant.act({ _tag: "source.update" }, WEB))).toBe("disabled");
+          // On again with other folders while the job still runs: it keeps the old ones.
+          const otherRoot = path.join(checkouts.base, "other");
+          yield* fileSystem.makeDirectory(otherRoot);
+          yield* settings.set({ enabled: true, environmentsRoot: otherRoot });
+          yield* Deferred.succeed(release, undefined);
+          expect(yield* Deferred.await(sawSource)).toBe(checkouts.root);
+          expect((yield* jobs.wait(job.id, "1 minute")).status).toBe("done");
+          const back = yield* nextSnapshot(updates);
+          expect(back.enabled && back.configured).toEqual({ ok: true });
+        }),
+      ),
+  );
+
+  it.effect("finishes an imported record's unfinished return to master after the import", () => {
+    const recovered: string[] = [];
+    return withLabServant(
+      ({ checkouts, enable, labservant }) =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          yield* enable();
+          const stateFile = path.join(checkouts.base, "ls-manager-state.json");
+          const ghent = yield* ownedEnvironment(checkouts, "ghent", {
+            pendingReturn: { commit: "abc1234", rebuildTests: false },
+          });
+          yield* fileSystem.writeFileString(
+            stateFile,
+            JSON.stringify({ version: 4, environments: [ghent], jobs: [] }),
+          );
+          const result = yield* labservant.act({ _tag: "import", stateFile, dryRun: false }, WEB);
+          expect(result._tag === "import" && result.report.imported).toBe(true);
+          expect(recovered).toEqual(["id-ghent"]);
+        }),
+      {
+        layer: () => ({
+          commitTests: Layer.mock(LabServantCommitTests.LabServantCommitTests)({
+            recover: (env) =>
+              Effect.sync(() => {
+                recovered.push(env.id);
+                return { ...finishedJob(0, env.id), kind: "back-to-master" };
+              }).pipe(Effect.map(LabServantJobs.toJobSummary)),
+          }),
+        }),
+      },
+    );
+  });
 
   it.effect("sends jobs leaving the window and importNeeded as deltas", () =>
     withLabServant(
