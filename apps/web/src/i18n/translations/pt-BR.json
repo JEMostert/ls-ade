@@ -13459,5 +13459,8 @@
   "ace462e2a7493384": "Abrir site no navegador padrão",
   "e940546954c31dae": "Abrir site no {browser}",
   "afdc4449978e089c": "Abrir no {browser}",
-  "c88cee71fce5b655": "Entrar"
+  "c88cee71fce5b655": "Entrar",
+  "8f7c5e9a5c934b86": "Abrir o site de {name}",
+  "969cc8c25d17409e": "Abrir {name} no {browser}",
+  "95b1f92759f0a430": "Entrar em {name}"
 }

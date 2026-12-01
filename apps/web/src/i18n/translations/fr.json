@@ -13459,5 +13459,8 @@
   "ace462e2a7493384": "Ouvrir le site dans le navigateur par défaut",
   "e940546954c31dae": "Ouvrir le site dans {browser}",
   "afdc4449978e089c": "Ouvrir dans {browser}",
-  "c88cee71fce5b655": "Se connecter"
+  "c88cee71fce5b655": "Se connecter",
+  "8f7c5e9a5c934b86": "Ouvrir le site de {name}",
+  "969cc8c25d17409e": "Ouvrir {name} dans {browser}",
+  "95b1f92759f0a430": "Se connecter à {name}"
 }

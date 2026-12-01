@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ArrowLeftIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -64,12 +65,14 @@ export function LabServantEnvironmentListItem({
   environment,
   job,
   current,
+  launchActions,
   onSelect,
 }: {
   readonly environment: LabServantEnvironment;
   /** Its running job. */
   readonly job: LabServantJobSummary | undefined;
   readonly current: boolean;
+  readonly launchActions: ReactNode;
   readonly onSelect: (id: string) => void;
 }) {
   const gt = useGT();
@@ -83,14 +86,17 @@ export function LabServantEnvironmentListItem({
           message: job.currentStep.message,
         });
   return (
-    <li className={cn("rounded-lg", current ? "bg-accent" : undefined)}>
+    <li
+      className={cn(
+        "flex items-center gap-0.5 rounded-lg",
+        current ? "bg-accent" : "hover:bg-accent/50",
+        launchActions === null ? undefined : "pe-1",
+      )}
+    >
       <button
         type="button"
         aria-current={current ? "true" : undefined}
-        className={cn(
-          "flex w-full cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none focus-visible:ring-inset",
-          current ? undefined : "hover:bg-accent/50",
-        )}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none focus-visible:ring-inset"
         onClick={() => onSelect(environment.id)}
       >
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -110,6 +116,7 @@ export function LabServantEnvironmentListItem({
           {step === null ? <HealthChips environment={environment} /> : null}
         </span>
       </button>
+      {launchActions}
     </li>
   );
 }

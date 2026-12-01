@@ -13454,5 +13454,8 @@
   "ace462e2a7493384": "Abrir sitio en el navegador predeterminado",
   "e940546954c31dae": "Abrir sitio en {browser}",
   "afdc4449978e089c": "Abrir en {browser}",
-  "c88cee71fce5b655": "Iniciar sesión"
+  "c88cee71fce5b655": "Iniciar sesión",
+  "8f7c5e9a5c934b86": "Abrir el sitio de {name}",
+  "969cc8c25d17409e": "Abrir {name} en {browser}",
+  "95b1f92759f0a430": "Iniciar sesión en {name}"
 }
