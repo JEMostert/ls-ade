@@ -6,7 +6,7 @@ import type {
   LabServantImportReport,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useServerConfigs } from "../../state/entities";
@@ -63,21 +63,26 @@ function ImportCard({
   const [typedPaths, setTypedPaths] = useState<ReadonlyArray<string>>([]);
   const [typed, setTyped] = useState("");
   const [typedMissing, setTypedMissing] = useState(false);
-  const fetchCandidates = (target: EnvironmentId, paths: ReadonlyArray<string>) =>
-    read({ environmentId: target, input: { _tag: "importCandidates", paths: [...paths] } }).then(
-      (result) => {
-        if (result._tag !== "Success" || result.value._tag !== "importCandidates") {
-          reportLabServantFailure(gt("Could not look for LS Manager's state"), result);
-          return null;
-        }
-        setCandidates(result.value.candidates);
+  // Only the newest lookup applies: an older one landing last would drop a typed file.
+  const lookups = useRef(0);
+  const lookupCandidates = (target: EnvironmentId, paths: ReadonlyArray<string>) => {
+    const lookup = ++lookups.current;
+    return read({
+      environmentId: target,
+      input: { _tag: "importCandidates", paths: [...paths] },
+    }).then((result) => {
+      if (lookup !== lookups.current) return "stale" as const;
+      if (result._tag === "Success" && result.value._tag === "importCandidates")
         return result.value;
-      },
-    );
+      reportLabServantFailure(gt("Could not look for LS Manager's state"), result);
+      return null;
+    });
+  };
   const load = useEffectEvent((target: EnvironmentId) => {
-    void fetchCandidates(target, typedPaths).then((found) => {
-      if (found === null) return setCandidates((current) => current ?? []);
-      setPicked((current) => current ?? found.defaultPath);
+    void lookupCandidates(target, typedPaths).then((found) => {
+      if (found === "stale") return;
+      setCandidates((current) => found?.candidates ?? current ?? []);
+      if (found !== null) setPicked((current) => current ?? found.defaultPath);
     });
   });
   const lookAt = async () => {
@@ -85,8 +90,9 @@ function ImportCard({
     if (stateFile === "") return;
     const paths = typedPaths.includes(stateFile) ? typedPaths : [...typedPaths, stateFile];
     setTypedPaths(paths);
-    const found = await fetchCandidates(environmentId, paths);
-    if (found === null) return;
+    const found = await lookupCandidates(environmentId, paths);
+    if (found === null || found === "stale") return;
+    setCandidates(found.candidates);
     const offered = found.candidates.some((entry) => entry.path === stateFile);
     setTypedMissing(!offered);
     if (!offered) return;

@@ -300,7 +300,7 @@ const make = Effect.gen(function* () {
       !LabServantSettings.samePaths(previous.resolved, resolved)
     ) {
       yield* stopMonitor;
-      yield* devStacks.stopAll;
+      yield* devStacks.close;
       yield* observations.clear;
     }
     const capabilities = yield* settings.capabilities;
@@ -329,6 +329,7 @@ const make = Effect.gen(function* () {
       yield* runRepairs;
     }
     activeFolders = resolved;
+    yield* devStacks.open;
     yield* setPhase({
       _tag: "ready",
       resolved,
@@ -343,8 +344,9 @@ const make = Effect.gen(function* () {
     // New work is refused at once; accepted jobs finish with the checkout context they had.
     yield* setPhase({ _tag: "disabled" });
     yield* stopMonitor;
-    // A stack left running would show as stopped after turning on again, out of reach.
-    yield* devStacks.stopAll;
+    // A stack left running would show as stopped after turning on again, out of reach. Closing
+    // also refuses the starts finishing jobs schedule while they drain.
+    yield* devStacks.close;
     yield* observations.clear;
     yield* jobs.awaitIdle;
     yield* core.deactivate;

@@ -46,8 +46,12 @@ export class LabServantDevStacks extends Context.Service<
     readonly stop: (environmentId: string) => Effect.Effect<void, LabServantError>;
     readonly restart: (environmentId: string) => Effect.Effect<void, LabServantError>;
     readonly running: (environmentId: string) => Effect.Effect<boolean>;
-    /** Stops every stack LabServant started: on disable and when the folders change. */
-    readonly stopAll: Effect.Effect<void>;
+    /**
+     * Stops every stack and refuses new starts until `open`, including starts a finishing
+     * job schedules: on disable and while the folders change.
+     */
+    readonly close: Effect.Effect<void>;
+    readonly open: Effect.Effect<void>;
     /** Processes started outside LabServant in each checkout, by environment id. */
     readonly external: Effect.Effect<
       Readonly<Record<string, ReadonlyArray<ExternalProcess>>>,
@@ -358,10 +362,14 @@ const make = Effect.gen(function* () {
     const env = yield* core.environment(environmentId);
     const { path: checkout } = yield* core.workingPath(env.id);
     yield* lifecycle.withPermits(1)(
-      stackFor(env.id).pipe(
-        Effect.flatMap((stack) =>
-          isActive(stack.status) ? Effect.void : launch(env.id, checkout),
-        ),
+      Effect.suspend(() =>
+        accepting
+          ? stackFor(env.id).pipe(
+              Effect.flatMap((stack) =>
+                isActive(stack.status) ? Effect.void : launch(env.id, checkout),
+              ),
+            )
+          : Effect.fail(new LabServantRefusal({ reason: "disabled" })),
       ),
     );
   });
@@ -388,11 +396,18 @@ const make = Effect.gen(function* () {
     yield* start(env.id);
   });
 
-  const stopAll = lifecycle
+  let accepting = true;
+  const close = lifecycle
     .withPermits(1)(
-      Effect.suspend(() => Effect.forEach([...stacks.keys()], stopStack, { discard: true })),
+      Effect.suspend(() => {
+        accepting = false;
+        return Effect.forEach([...stacks.keys()], stopStack, { discard: true });
+      }),
     )
-    .pipe(Effect.withSpan("LabServantDevStacks.stopAll"));
+    .pipe(Effect.withSpan("LabServantDevStacks.close"));
+  const open = Effect.sync(() => {
+    accepting = true;
+  });
 
   const running = Effect.fn("LabServantDevStacks.running")(function* (environmentId: string) {
     return yield* Effect.sync(() => isActive(stacks.get(environmentId)?.status ?? "stopped"));
@@ -446,7 +461,8 @@ const make = Effect.gen(function* () {
     stop,
     restart,
     running,
-    stopAll,
+    close,
+    open,
     external,
     stopExternal,
     output,

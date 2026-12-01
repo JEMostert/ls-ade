@@ -187,7 +187,10 @@ export function LabServantLogsSection(props: {
       { variant: "destructive" },
     ) ?? Promise.resolve(false));
     if (!confirmed) return;
+    // Another file picked while the clear runs keeps its own entries.
+    const selected = generation.current;
     if ((await act({ _tag: "logs.clear", target: props.target, file })) === null) return;
+    if (selected !== generation.current) return;
     generation.current += 1;
     const started = generation.current;
     const result = await read({ _tag: "logs.read", target: props.target, file });
