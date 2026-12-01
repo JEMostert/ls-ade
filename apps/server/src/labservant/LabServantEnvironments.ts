@@ -357,7 +357,12 @@ const make = Effect.gen(function* () {
     const { sourcePath, sourceEnv } = yield* core.context;
     const template = yield* readText(path.join(sourcePath, ".env"));
     const key = clientMappings(template).get(client);
-    if (key === undefined) return yield* refusal("unavailable-on-machine", env);
+    if (key === undefined)
+      return yield* refusal(
+        "client-unavailable",
+        env,
+        "The source .env has no configuration for this client.",
+      );
     yield* core.writeConfiguration(
       path.join(env.path, ".env"),
       yield* attempt(() => isolatedEnv(template, { name: env.name, client, key, database })),
