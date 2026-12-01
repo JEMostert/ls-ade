@@ -364,24 +364,34 @@ describe("LabServantEnvironments removal", () => {
   );
 
   it.effect(
-    "removes a setup that never got a folder or databases, and refuses while the dev stack runs",
+    "removes a setup that never got a folder or databases, stopping its dev stack first",
     () => {
       let running = true;
+      const stopped: string[] = [];
       return withEnvironments(
         ({ env, sql, environments, settle }) =>
           Effect.gen(function* () {
             const fileSystem = yield* FileSystem.FileSystem;
-            expect(yield* refusalOf(environments.remove(env.id, env.name))).toBe("busy");
-            running = false;
             yield* fileSystem.remove(env.path, { recursive: true });
             env.status = "failed";
             env.ownedDatabases = [];
             const job = yield* settle(yield* environments.remove(env.id, env.name));
             expect(job.status).toBe("done");
+            expect(job.steps[0]?.message).toBe("Stop the dev stack");
+            expect(stopped).toEqual([env.id]);
             expect(env.status).toBe("removed");
             expect(drops(sql)).toEqual([]);
           }),
-        { dev: { running: () => Effect.sync(() => running) } },
+        {
+          dev: {
+            running: () => Effect.sync(() => running),
+            stop: (id) =>
+              Effect.sync(() => {
+                stopped.push(id);
+                running = false;
+              }),
+          },
+        },
       );
     },
   );
@@ -550,7 +560,7 @@ describe("LabServantEnvironments stable database", () => {
           expect(drops(sql)).toEqual([`DROP DATABASE IF EXISTS \`${old}\``]);
           expect([...env.ownedDatabases].sort()).toEqual([stable, env.testDatabase].sort());
           expect(yield* readFile(`${env.path}/.env`)).toContain(`DB_DATABASE="${stable}"`);
-          expect(yield* refusalOf(environments.stableDatabase(env.id))).toBe("invalid-input");
+          expect(yield* refusalOf(environments.stableDatabase(env.id))).toBe("already-current");
         }),
       {
         respond: (label, call) => {
@@ -590,7 +600,7 @@ describe("LabServantEnvironments stable database", () => {
             yield* refusalOf(
               environments.switchClient(env.id, { client: "GLOBEX", confirm: env.name }),
             ),
-          ).toBe("not-ready");
+          ).toBe("rename-unfinished");
           failClear = false;
           const retry = yield* settle(yield* environments.stableDatabase(env.id));
           expect(retry.error).toBeUndefined();
@@ -792,7 +802,7 @@ describe("LabServantEnvironments creation", () => {
       Effect.gen(function* () {
         // INITECH has a mapping and a folder but no database on this server.
         expect(yield* refusalOf(environments.create({ name: "delft", client: "INITECH" }))).toBe(
-          "unavailable-on-machine",
+          "client-unavailable",
         );
         expect((yield* store.read).jobs).toEqual([]);
       }),

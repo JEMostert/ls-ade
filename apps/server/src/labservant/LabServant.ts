@@ -1,4 +1,5 @@
 import {
+  LABSERVANT_SNAPSHOT_MIGRATION_NAMES,
   LABSERVANT_SOURCE_TARGET,
   type LabServantAction,
   type LabServantActionResult,
@@ -7,6 +8,7 @@ import {
   type LabServantEnabledSnapshot,
   type LabServantEnvironment,
   type LabServantError,
+  type LabServantHealthSummary,
   type LabServantJobSummary,
   type LabServantOutputEvent,
   type LabServantOutputTarget,
@@ -131,6 +133,15 @@ function jobWindow(
 
 const importNeededFor = (state: LabServantStore.LabServantState) =>
   state.environments.length === 0 && state.importedFrom === undefined;
+
+/** Keeps snapshots within budget; `environment_health` and the CLI show every name. */
+const snapshotHealth = (health: LabServantHealthSummary): LabServantHealthSummary =>
+  health.unknownNames.length <= LABSERVANT_SNAPSHOT_MIGRATION_NAMES
+    ? health
+    : {
+        ...health,
+        unknownNames: health.unknownNames.slice(0, LABSERVANT_SNAPSHOT_MIGRATION_NAMES),
+      };
 
 // ── Service ──────────────────────────────────────────────────────────────────
 
@@ -286,6 +297,7 @@ const make = Effect.gen(function* () {
       !LabServantSettings.samePaths(previous.resolved, resolved)
     ) {
       yield* stopMonitor;
+      yield* devStacks.stopAll;
       yield* observations.clear;
     }
     const capabilities = yield* settings.capabilities;
@@ -323,6 +335,8 @@ const make = Effect.gen(function* () {
 
   const disable = Effect.gen(function* () {
     yield* stopMonitor;
+    // A stack left running would show as stopped after turning on again, out of reach.
+    yield* devStacks.stopAll;
     yield* core.deactivate;
     yield* observations.clear;
     yield* setPhase({ _tag: "disabled" });
@@ -405,7 +419,7 @@ const make = Effect.gen(function* () {
           }),
       ...(recovery === undefined ? {} : { recovery }),
       ...(seen.git === undefined ? {} : { git: seen.git }),
-      ...(seen.health === undefined ? {} : { health: seen.health }),
+      ...(seen.health === undefined ? {} : { health: snapshotHealth(seen.health) }),
       ...(seen.dev === undefined ? {} : { dev: seen.dev }),
       ...(activeJob === undefined ? {} : { activeJobId: activeJob.id }),
     } satisfies LabServantEnvironment;
@@ -421,7 +435,7 @@ const make = Effect.gen(function* () {
       path: resolved.sourcePath,
       ready: state !== undefined && state.sourceReady !== false,
       ...(seen.git === undefined ? {} : { git: seen.git }),
-      ...(seen.health === undefined ? {} : { health: seen.health }),
+      ...(seen.health === undefined ? {} : { health: snapshotHealth(seen.health) }),
     };
   };
 

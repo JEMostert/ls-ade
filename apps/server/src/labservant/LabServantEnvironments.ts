@@ -123,8 +123,6 @@ const DB_KEYS = ["DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD", "DB_SOCKET"
 const ISOLATED_TEST_DATABASE = /^labservant_isolated_test_[0-9a-f]{16}$/;
 const HERD_LINK_TIMEOUT = "2 minutes";
 const DEV_RESTART_WAIT = "24 hours";
-/** Serializes Git work in the source checkout across jobs. */
-const SOURCE_CHECKOUT_LOCK = "source-checkout";
 const DATABASE_COPY_LOCK = "database-copy";
 
 export const HERD_UNAVAILABLE_MESSAGE =
@@ -151,10 +149,15 @@ function requiredBytes(
 const stableDatabaseName = (env: Pick<StoredEnvironment, "name" | "id">) =>
   databaseName(env.name, env.id);
 
-const refusal = (reason: LabServantRefusal["reason"], env?: Pick<StoredEnvironment, "name">) =>
+const refusal = (
+  reason: LabServantRefusal["reason"],
+  env?: Pick<StoredEnvironment, "name">,
+  detail?: string,
+) =>
   new LabServantRefusal({
     reason,
     ...(env === undefined ? {} : { environmentName: env.name }),
+    ...(detail === undefined ? {} : { detail }),
   });
 
 /** Runs a pure helper that throws LabServantRefusal (names, .env edits) as a typed failure. */
@@ -219,7 +222,7 @@ const make = Effect.gen(function* () {
     env?: StoredEnvironment,
   ) =>
     (handle === undefined ? Effect.void : handle.output(`${text}\n`)).pipe(
-      Effect.andThen(Effect.fail(refusal(reason, env))),
+      Effect.andThen(Effect.fail(refusal(reason, env, text))),
     );
 
   const confirmName = (env: StoredEnvironment, confirm: string) =>
@@ -228,7 +231,7 @@ const make = Effect.gen(function* () {
   const assertStopped = Effect.fn("LabServantEnvironments.assertStopped")(function* (
     env: StoredEnvironment,
   ) {
-    if (yield* devStacks.running(env.id)) return yield* refusal("busy", env);
+    if (yield* devStacks.running(env.id)) return yield* refusal("dev-running", env);
   });
 
   const lastJob = (state: LabServantStore.LabServantState, env: StoredEnvironment) =>
@@ -317,12 +320,16 @@ const make = Effect.gen(function* () {
   const assertCreationSource = Effect.gen(function* () {
     const { sourcePath } = yield* core.context;
     if (Option.isSome(yield* jobs.active("source")))
-      return yield* new LabServantRefusal({ reason: "busy", environmentName: "source" });
+      return yield* new LabServantRefusal({
+        reason: "busy",
+        environmentName: "source",
+        detail: "Wait for the source update to finish before creating an environment.",
+      });
     const gitIn = (args: ReadonlyArray<string>) =>
       exec.run(["git", ...args], { cwd: sourcePath }).pipe(Effect.map((out) => out.trim()));
     // Reads wait for a running source update, like the clone that follows.
     const [status, shallow, branch] = yield* jobs.lock(
-      SOURCE_CHECKOUT_LOCK,
+      LabServantGit.SOURCE_CHECKOUT_LOCK,
       1,
       Effect.all([
         gitIn(["status", "--porcelain", "--untracked-files=normal"]),
@@ -332,8 +339,13 @@ const make = Effect.gen(function* () {
     );
     if (status !== "")
       return yield* new LabServantRefusal({ reason: "dirty-checkout", environmentName: "source" });
-    if (shallow === "true" || branch !== "master")
-      return yield* new LabServantRefusal({ reason: "source-not-ready" });
+    if (branch !== "master") return yield* new LabServantRefusal({ reason: "source-not-master" });
+    if (shallow === "true")
+      return yield* new LabServantRefusal({
+        reason: "source-not-ready",
+        detail:
+          "The source Git history is incomplete. Fetch its full history before creating an environment.",
+      });
   }).pipe(Effect.withSpan("LabServantEnvironments.assertCreationSource"));
 
   /** Writes .env and .env.testing for a client and database, keeping the test database local. */
@@ -583,7 +595,7 @@ const make = Effect.gen(function* () {
         return yield* explain(
           handle,
           "The Herd site name is already used by another checkout.",
-          "redirected-path",
+          "name-taken",
           env,
         );
     }
@@ -652,7 +664,7 @@ const make = Effect.gen(function* () {
           (candidate) => candidate.name === name && candidate.available,
         );
         return client === undefined
-          ? Effect.fail(new LabServantRefusal({ reason: "unavailable-on-machine" }))
+          ? Effect.fail(new LabServantRefusal({ reason: "client-unavailable" }))
           : Effect.succeed({ client, inventory: current });
       }),
     );
@@ -766,14 +778,16 @@ const make = Effect.gen(function* () {
     yield* assertCreationSource;
     const { client, inventory: current } = yield* availableClient(input.client, true);
     if (current.freeBytes !== null && current.freeBytes < requiredBytes(client, profile))
-      return yield* new LabServantRefusal({ reason: "unavailable-on-machine" });
+      return yield* new LabServantRefusal({ reason: "not-enough-space" });
     const target = yield* attempt(() => managedPath(context.root, name));
-    if (
-      current.sites.some((site) => site.name === name) ||
-      state.environments.some((env) => env.name === name && env.status !== "removed") ||
-      (yield* present(target))
-    )
-      return yield* new LabServantRefusal({ reason: "invalid-name", environmentName: name });
+    const taken = (detail: string) =>
+      new LabServantRefusal({ reason: "name-taken", environmentName: name, detail });
+    if (current.sites.some((site) => site.name === name))
+      return yield* taken("That Herd site already exists. Choose another name.");
+    if (state.environments.some((env) => env.name === name && env.status !== "removed"))
+      return yield* taken(`${name} already exists. Choose another name.`);
+    if (yield* present(target))
+      return yield* taken(`The folder ${target} already exists. Choose another name.`);
     const id = yield* random.uuidV4();
     const sourcePhp =
       current.sites.find((site) => site.path === context.sourcePath)?.php ??
@@ -859,8 +873,14 @@ const make = Effect.gen(function* () {
 
   const resume = Effect.fn("LabServantEnvironments.resume")(function* (environmentId: string) {
     const env = yield* core.environment(environmentId);
-    if (env.status !== "failed") return yield* refusal("invalid-input", env);
-    if ((yield* recovery(env))?.action !== "resume") return yield* refusal("not-ready", env);
+    if (env.status !== "failed")
+      return yield* refusal(
+        "invalid-input",
+        env,
+        "Only an incomplete environment needs setup recovery.",
+      );
+    const found = yield* recovery(env);
+    if (found?.action !== "resume") return yield* refusal("not-ready", env, found?.reason);
     const unprovisioned =
       env.setup !== undefined &&
       env.setup.completed.length === 0 &&
@@ -927,12 +947,14 @@ const make = Effect.gen(function* () {
   ) {
     const env = yield* core.environment(environmentId);
     yield* confirmName(env, confirm);
-    yield* assertStopped(env);
     if (!(yield* core.missingUnprovisionedPath(env))) yield* core.ownedPath(env);
     return yield* jobs.enqueue(env.id, { kind: "remove", title: `Remove ${env.name}` }, (ctx) =>
       Effect.gen(function* () {
         const missing = yield* core.missingUnprovisionedPath(env);
         if (!missing) yield* core.ownedPath(env);
+        // The person confirmed the removal by name; a running stack would hold the checkout.
+        if (yield* devStacks.running(env.id))
+          yield* ctx.step("Stop the dev stack", () => devStacks.stop(env.id));
         yield* record(env, (value) => {
           value.status = "removing";
         });
@@ -1079,7 +1101,7 @@ const make = Effect.gen(function* () {
       return yield* explain(
         handle,
         `${from} has views, triggers, routines or events, which can't move between databases.`,
-        "database-config-changed",
+        "database-not-movable",
         env,
       );
     const targetExists =
@@ -1091,7 +1113,7 @@ const make = Effect.gen(function* () {
       return yield* explain(
         handle,
         `${to} already contains tables. Inspect both databases before retrying.`,
-        "database-config-changed",
+        "database-not-movable",
         env,
       );
     if (!targetExists) yield* createDatabase(env, to);
@@ -1101,7 +1123,7 @@ const make = Effect.gen(function* () {
         return yield* explain(
           handle,
           `${to} exists but isn't recorded as this environment's.`,
-          "database-config-changed",
+          "database-not-movable",
           env,
         );
       yield* record(env, (value) => {
@@ -1144,7 +1166,7 @@ const make = Effect.gen(function* () {
       return yield* explain(
         handle,
         `${from} received new tables during the move; it was kept for inspection.`,
-        "database-config-changed",
+        "database-not-movable",
         env,
       );
     yield* dropOwnedDatabase(env, from);
@@ -1257,13 +1279,17 @@ const make = Effect.gen(function* () {
     yield* confirmName(env, input.confirm);
     yield* assertStopped(env);
     yield* assertReady(env, true);
-    if (env.movingFrom !== undefined) return yield* refusal("not-ready", env);
+    if (env.movingFrom !== undefined) return yield* refusal("rename-unfinished", env);
     const { client, inventory: current } = yield* availableClient(input.client, true);
     if (client.name === env.client && env.status === "ready")
-      return yield* refusal("invalid-input", env);
+      return yield* refusal("already-current", env, `${env.name} already uses ${client.name}.`);
     const profile = input.profile ?? "development";
     if (current.freeBytes !== null && current.freeBytes < requiredBytes(client, profile))
-      return yield* refusal("unavailable-on-machine", env);
+      return yield* refusal(
+        "not-enough-space",
+        env,
+        "Not enough free disk space to copy this client database.",
+      );
     return yield* jobs.enqueue(
       env.id,
       { kind: "switch-client", title: `Change client · ${env.name}` },
@@ -1290,12 +1316,19 @@ const make = Effect.gen(function* () {
   ) {
     const env = yield* core.environment(environmentId);
     // Processes started outside LabServant keep the old database open.
-    if (((yield* devStacks.external)[env.id]?.length ?? 0) > 0) return yield* refusal("busy", env);
+    if (((yield* devStacks.external)[env.id]?.length ?? 0) > 0)
+      return yield* refusal("dev-running-elsewhere", env);
     if (env.movingFrom !== undefined) yield* core.ownedPath(env);
     else {
       yield* assertReady(env);
-      if (env.database === stableDatabaseName(env)) return yield* refusal("invalid-input", env);
-      if (env.pendingDatabase !== undefined) return yield* refusal("not-ready", env);
+      if (env.database === stableDatabaseName(env))
+        return yield* refusal("already-current", env, `${env.name} already uses ${env.database}.`);
+      if (env.pendingDatabase !== undefined)
+        return yield* refusal(
+          "rename-unfinished",
+          env,
+          "A database swap did not finish. Retry the client switch first.",
+        );
     }
     const from = env.movingFrom ?? env.database;
     // Long-running workers keep the old database selected, so the stack restarts around the move.

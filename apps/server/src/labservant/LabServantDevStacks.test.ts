@@ -172,6 +172,27 @@ describe("LabServantDevStacks", () => {
     );
   });
 
+  it.effect("stopAll ends every stack, as turning LabServant off or switching folders does", () => {
+    const fake = LabServantExec.makeFake({
+      run: { ps: () => Effect.succeed("") },
+      spawn: { "artisan dev": longRunning },
+    });
+    return withStacks(fake, ({ stacks, observations }) =>
+      Effect.gen(function* () {
+        const changes = yield* observations.subscribeChanges;
+        yield* stacks.start(ID);
+        yield* TestClock.adjust("1500 millis");
+        yield* statusReached(observations, changes, "running");
+        yield* stacks.stopAll;
+        expect(fake.stopped).toEqual([4000]);
+        expect(yield* stacks.running(ID)).toBe(false);
+        expect((yield* observations.get(ID)).dev?.status).toBe("stopped");
+        // Nothing left to stop is fine.
+        yield* stacks.stopAll;
+      }),
+    );
+  });
+
   it.effect("a stack that exits on its own is failed and keeps its output", () => {
     const fake = LabServantExec.makeFake({
       run: { ps: () => Effect.succeed("") },
@@ -268,7 +289,7 @@ describe("LabServantDevStacks", () => {
 
           const refused = yield* Effect.flip(stacks.start(ID));
           assert(refused._tag === "LabServantRefusal");
-          expect(refused.reason).toBe("busy");
+          expect(refused.reason).toBe("dev-running-elsewhere");
           expect(devCall(fake)).toBeUndefined();
 
           const elsewhere = yield* Effect.flip(stacks.stopExternal(ID, 104));

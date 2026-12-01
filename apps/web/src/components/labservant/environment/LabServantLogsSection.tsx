@@ -8,6 +8,7 @@ import { ChevronRightIcon, ScrollTextIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useEffect, useEffectEvent, useState } from "react";
 
+import { requestConfirmDialog } from "../../../confirmDialog";
 import { formatBytes } from "../../../lib/formatBytes";
 import { cn } from "../../../lib/utils";
 import { Badge } from "../../ui/badge";
@@ -22,7 +23,7 @@ import {
   type LabServantLogLevel,
   labservantLogTone,
 } from "./labservantEnvironment.logic";
-import { useLabServantRead } from "./useLabServantCommands";
+import { useLabServantAct, useLabServantRead } from "./useLabServantCommands";
 
 const FOLLOW_INTERVAL_MS = 3000;
 
@@ -103,6 +104,7 @@ export function LabServantLogsSection(props: {
   const gt = useGT();
   const resolve = useMessages();
   const { canRead, read } = useLabServantRead(props.environmentId, true);
+  const { canAct, act } = useLabServantAct(props.environmentId);
   const [files, setFiles] = useState<ReadonlyArray<LabServantLogFile> | null>(null);
   const [file, setFile] = useState("");
   const [entries, setEntries] = useState<ReadonlyArray<LabServantLogEntry> | null>(null);
@@ -163,6 +165,21 @@ export function LabServantLogsSection(props: {
     const timer = window.setInterval(() => void readForward(), FOLLOW_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [follow, props.visible, canRead, file]);
+
+  const clearLog = async () => {
+    const confirmed = await (requestConfirmDialog(
+      gt("Clear {file}? It empties the log file; Laravel keeps writing to it.", {
+        file: shortPath(file),
+      }),
+      { variant: "destructive" },
+    ) ?? Promise.resolve(false));
+    if (!confirmed) return;
+    if ((await act({ _tag: "logs.clear", target: props.target, file })) === null) return;
+    const result = await read({ _tag: "logs.read", target: props.target, file });
+    setEntries(result?.entries ?? []);
+    setCursor(result?.cursor ?? null);
+    setOlderFrom(result?.truncated === true ? result.from : null);
+  };
 
   const loadOlder = async () => {
     if (olderFrom === null) return;
@@ -267,11 +284,23 @@ export function LabServantLogsSection(props: {
           ))}
         </ul>
       )}
-      {olderFrom !== null ? (
-        <Button size="xs" variant="ghost" className="self-center" onClick={() => void loadOlder()}>
-          <T>Load older entries</T>
+      <footer className="flex items-center justify-between gap-2 px-2 pt-1">
+        {olderFrom !== null ? (
+          <Button size="xs" variant="ghost" onClick={() => void loadOlder()}>
+            <T>Load older entries</T>
+          </Button>
+        ) : (
+          <span />
+        )}
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={!canAct || file === "" || current?.size === 0}
+          onClick={() => void clearLog()}
+        >
+          <T context="verb, button, empty the log file">Clear log</T>
         </Button>
-      ) : null}
+      </footer>
     </div>
   );
 }

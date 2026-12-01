@@ -46,6 +46,8 @@ export class LabServantDevStacks extends Context.Service<
     readonly stop: (environmentId: string) => Effect.Effect<void, LabServantError>;
     readonly restart: (environmentId: string) => Effect.Effect<void, LabServantError>;
     readonly running: (environmentId: string) => Effect.Effect<boolean>;
+    /** Stops every stack LabServant started: on disable and when the folders change. */
+    readonly stopAll: Effect.Effect<void>;
     /** Processes started outside LabServant in each checkout, by environment id. */
     readonly external: Effect.Effect<
       Readonly<Record<string, ReadonlyArray<ExternalProcess>>>,
@@ -289,7 +291,8 @@ const make = Effect.gen(function* () {
     const stack = yield* stackFor(environmentId);
     const outside = (yield* external)[environmentId] ?? [];
     // One Reverb and Vite per checkout: a stack started in a terminal must be stopped first.
-    if (outside.length > 0) return yield* new LabServantRefusal({ reason: "busy" });
+    if (outside.length > 0)
+      return yield* new LabServantRefusal({ reason: "dev-running-elsewhere" });
     // A cached configuration pins Reverb's port, so the free port below would be ignored.
     if (
       yield* fileSystem
@@ -382,6 +385,12 @@ const make = Effect.gen(function* () {
     yield* start(env.id);
   });
 
+  const stopAll = lifecycle
+    .withPermits(1)(
+      Effect.suspend(() => Effect.forEach([...stacks.keys()], stopStack, { discard: true })),
+    )
+    .pipe(Effect.withSpan("LabServantDevStacks.stopAll"));
+
   const running = Effect.fn("LabServantDevStacks.running")(function* (environmentId: string) {
     return yield* Effect.sync(() => isActive(stacks.get(environmentId)?.status ?? "stopped"));
   });
@@ -434,6 +443,7 @@ const make = Effect.gen(function* () {
     stop,
     restart,
     running,
+    stopAll,
     external,
     stopExternal,
     output,

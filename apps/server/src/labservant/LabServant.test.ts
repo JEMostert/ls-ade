@@ -530,7 +530,7 @@ describe("LabServant", () => {
     ),
   );
 
-  // A busy machine: every environment checked, ten of the fifty listed jobs failed with long errors.
+  // The worst case: every environment checked with 20 unknown migrations, every listed job failed.
   it.effect(
     "keeps a snapshot of 20 environments and 50 jobs under 64 KB and one change under 8 KB",
     () =>
@@ -553,9 +553,9 @@ describe("LabServant", () => {
                 health: {
                   checkedAt: "2026-11-01T00:00:00.000Z",
                   pendingMigrations: 2,
-                  unknownMigrations: 3,
+                  unknownMigrations: 20,
                   unknownNames: Array.from(
-                    { length: 3 },
+                    { length: 20 },
                     (_, index) => `2026_10_${index}_000000_create_a_table_with_a_long_name`,
                   ),
                   errorsLastHour: 4,
@@ -577,6 +577,8 @@ describe("LabServant", () => {
             ).toEqual([20, 50]);
             expect(size({ _tag: "snapshot", snapshot })).toBeLessThanOrEqual(64 * 1024);
             if (!snapshot.enabled) return;
+            expect(snapshot.environments[0]?.health?.unknownNames).toHaveLength(5);
+            expect(snapshot.jobs[0]?.error?.length).toBeLessThanOrEqual(300);
             expect(
               size({
                 _tag: "changes",
@@ -601,15 +603,11 @@ describe("LabServant", () => {
               Effect.map((environments) => ({
                 version: 4,
                 environments,
-                jobs: Array.from({ length: 60 }, (_, index) =>
-                  index % 5 === 0
-                    ? {
-                        ...finishedJob(index, environments[index % 20]!.id),
-                        status: "failed" as const,
-                        error: "e".repeat(6000),
-                      }
-                    : finishedJob(index, environments[index % 20]!.id),
-                ),
+                jobs: Array.from({ length: 60 }, (_, index) => ({
+                  ...finishedJob(index, environments[index % 20]!.id),
+                  status: "failed" as const,
+                  error: "e".repeat(6000),
+                })),
               })),
             ),
         },
