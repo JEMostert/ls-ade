@@ -26,6 +26,7 @@ import {
 } from "./LabServant.testkit.ts";
 import * as LabServantCommitTests from "./LabServantCommitTests.ts";
 import * as LabServantCore from "./LabServantCore.ts";
+import * as LabServantDevStacks from "./LabServantDevStacks.ts";
 import * as LabServantEnvironments from "./LabServantEnvironments.ts";
 import * as LabServantExec from "./LabServantExec.ts";
 import * as LabServantJobs from "./LabServantJobs.ts";
@@ -552,6 +553,50 @@ describe("LabServant", () => {
       },
     );
   });
+
+  it.effect(
+    "a folder change that interrupts turning off still finishes stopping the old folders' stacks",
+    () => {
+      const events: string[] = [];
+      let blockFirstClose: Deferred.Deferred<void> | undefined;
+      return withLabServant(
+        ({ checkouts, settings, enable, updates }) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            const path = yield* Path.Path;
+            yield* enable();
+            blockFirstClose = yield* Deferred.make<void>();
+            // Turning off stalls in its stack sweep, as a slow stack shutdown would.
+            yield* settings.set({ enabled: false });
+            yield* nextSnapshot(updates);
+            yield* Effect.yieldNow;
+            const otherRoot = path.join(checkouts.base, "other");
+            yield* fileSystem.makeDirectory(otherRoot);
+            yield* settings.set({ enabled: true, environmentsRoot: otherRoot });
+            const back = yield* nextEnabledSnapshot(updates);
+            expect(back.enabled && back.configured).toEqual({ ok: true });
+            expect(events).toEqual(["open", "close", "close", "open"]);
+          }),
+        {
+          layer: () => ({
+            devStacks: Layer.mock(LabServantDevStacks.LabServantDevStacks)({
+              close: Effect.suspend(() => {
+                events.push("close");
+                const block = blockFirstClose;
+                blockFirstClose = undefined;
+                return block === undefined ? Effect.void : Deferred.await(block);
+              }),
+              open: Effect.sync(() => {
+                events.push("open");
+              }),
+              running: () => Effect.succeed(false),
+              external: Effect.succeed({}),
+            }),
+          }),
+        },
+      );
+    },
+  );
 
   it.effect("sends jobs leaving the window and importNeeded as deltas", () =>
     withLabServant(

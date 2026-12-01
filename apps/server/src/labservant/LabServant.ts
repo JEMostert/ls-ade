@@ -295,10 +295,9 @@ const make = Effect.gen(function* () {
       if (previous._tag === "ready") yield* setPhase({ ...previous, switching: true });
       yield* jobs.awaitIdle;
     }
-    if (
-      previous._tag !== "disabled" &&
-      !LabServantSettings.samePaths(previous.resolved, resolved)
-    ) {
+    // Decided by the folders Core still runs for, not the phase: a turn-off interrupted by
+    // this change may have left part of the old folders' stacks running.
+    if (activeFolders !== undefined && !LabServantSettings.samePaths(activeFolders, resolved)) {
       yield* stopMonitor;
       yield* devStacks.close;
       yield* observations.clear;
