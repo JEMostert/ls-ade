@@ -51,6 +51,7 @@ import * as LabServantSettings from "./LabServantSettings.ts";
 import * as LabServantSource from "./LabServantSource.ts";
 import * as LabServantStore from "./LabServantStore.ts";
 import { commandArgs, destructiveArtisan, destructiveComposer } from "./lib/args.ts";
+import { normalizeSiteUrl } from "./lib/envfile.ts";
 
 // ── Callers and approval ─────────────────────────────────────────────────────
 
@@ -441,13 +442,16 @@ const make = Effect.gen(function* () {
 
   const sourceState = (
     resolved: EnabledResolved,
+    context: LabServantCore.CoreContext | undefined,
     state: LabServantStore.LabServantState | undefined,
     observed: ReadonlyMap<string, LabServantObservations.Observation>,
   ): LabServantSourceState => {
-    const seen = observed.get("source") ?? {};
+    const seen = observed.get(LABSERVANT_SOURCE_TARGET) ?? {};
     return {
       path: resolved.sourcePath,
       ready: state !== undefined && state.sourceReady !== false,
+      siteUrl:
+        seen.siteUrl !== undefined ? seen.siteUrl : normalizeSiteUrl(context?.sourceEnv.APP_URL),
       ...(seen.git === undefined ? {} : { git: seen.git }),
       ...(seen.health === undefined ? {} : { health: snapshotHealth(seen.health) }),
     };
@@ -466,7 +470,7 @@ const make = Effect.gen(function* () {
           Effect.map(importNeededFor),
           Effect.orElseSucceed(() => false),
         ),
-        source: sourceState(current.resolved, undefined, observed),
+        source: sourceState(current.resolved, undefined, undefined, observed),
         environments: [],
         jobs: [],
         tasks: maintenance.tasks,
@@ -477,7 +481,7 @@ const make = Effect.gen(function* () {
       configured: current.switching ? { ok: false, problem: SWITCHING_PROBLEM } : { ok: true },
       capabilities: current.capabilities,
       importNeeded: importNeededFor(state),
-      source: sourceState(current.resolved, state, observed),
+      source: sourceState(current.resolved, current.context, state, observed),
       environments: yield* Effect.forEach(
         state.environments.filter((env) => env.status !== "removed"),
         (env) => toEnvironment(env, state, observed),
@@ -558,7 +562,9 @@ const make = Effect.gen(function* () {
             ...(removedEnvironmentIds.length > 0 ? { removedEnvironmentIds } : {}),
             ...(changedJobs.length > 0 ? { jobs: changedJobs } : {}),
             ...(removedJobIds.length > 0 ? { removedJobIds } : {}),
-            ...(source ? { source: sourceState(current.resolved, state, observedNow) } : {}),
+            ...(source
+              ? { source: sourceState(current.resolved, current.context, state, observedNow) }
+              : {}),
             ...(importChanged ? { importNeeded } : {}),
           };
           if (Object.keys(update).length > 0) updates.push({ _tag: "changes", ...update });
@@ -634,11 +640,16 @@ const make = Effect.gen(function* () {
   const done = (effect: Effect.Effect<unknown, LabServantError>) =>
     effect.pipe(Effect.as<LabServantActionResult>({ _tag: "done" }));
 
-  const refreshHealth = (target: string) =>
-    health.check(target).pipe(
-      Effect.tap((summary) => observations.set(target, { health: summary })),
-      Effect.map((summary): LabServantActionResult => ({ _tag: "health", health: summary })),
-    );
+  const refreshHealth = Effect.fn("LabServant.refreshHealth")(function* (target: string) {
+    const summary = yield* health.check(target);
+    if (target === LABSERVANT_SOURCE_TARGET) {
+      const siteUrl = yield* health.sourceSiteUrl;
+      yield* observations.set(target, { health: summary, siteUrl });
+    } else {
+      yield* observations.set(target, { health: summary });
+    }
+    return { _tag: "health", health: summary } satisfies LabServantActionResult;
+  });
 
   const setMeta = Effect.fn("LabServant.setMeta")(function* (
     action: Extract<LabServantAction, { readonly _tag: "environment.setMeta" }>,
@@ -747,20 +758,33 @@ const make = Effect.gen(function* () {
         return done(
           (action.login
             ? maintenance.loginLink(action.environmentId)
-            : core.environment(action.environmentId).pipe(
-                Effect.flatMap((env) => {
-                  const url = siteUrlOf(env);
-                  return url === null
-                    ? Effect.fail(
-                        new LabServantRefusal({
-                          reason: "unavailable-on-machine",
-                          environmentName: env.name,
-                          detail: `${env.name} has no site.`,
-                        }),
-                      )
-                    : Effect.succeed(url);
-                }),
-              )
+            : action.environmentId === LABSERVANT_SOURCE_TARGET
+              ? health.sourceSiteUrl.pipe(
+                  Effect.tap((siteUrl) => observations.set(LABSERVANT_SOURCE_TARGET, { siteUrl })),
+                  Effect.filterOrFail(
+                    (url): url is string => url !== null,
+                    () =>
+                      new LabServantRefusal({
+                        reason: "unavailable-on-machine",
+                        environmentName: "labservant",
+                        detail: "The source checkout has no site URL in .env.",
+                      }),
+                  ),
+                )
+              : core.environment(action.environmentId).pipe(
+                  Effect.flatMap((env) => {
+                    const url = siteUrlOf(env);
+                    return url === null
+                      ? Effect.fail(
+                          new LabServantRefusal({
+                            reason: "unavailable-on-machine",
+                            environmentName: env.name,
+                            detail: `${env.name} has no site.`,
+                          }),
+                        )
+                      : Effect.succeed(url);
+                  }),
+                )
           ).pipe(Effect.flatMap(host.browse)),
         );
       case "source.update":

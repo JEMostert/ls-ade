@@ -1,7 +1,8 @@
-import type {
-  LabServantError,
-  LabServantHealthSummary,
-  LabServantHerdDiagnostics,
+import {
+  LABSERVANT_SOURCE_TARGET,
+  type LabServantError,
+  type LabServantHealthSummary,
+  type LabServantHerdDiagnostics,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -16,7 +17,7 @@ import * as LabServantExec from "./LabServantExec.ts";
 import * as LabServantLogs from "./LabServantLogs.ts";
 import * as LabServantMysql from "./LabServantMysql.ts";
 import * as LabServantSettings from "./LabServantSettings.ts";
-import { missingKeys, parseEnv } from "./lib/envfile.ts";
+import { missingKeys, normalizeSiteUrl, parseEnv } from "./lib/envfile.ts";
 
 /**
  * Cheap checks of whether a checkout is usable, without booting Laravel, plus Herd
@@ -28,9 +29,9 @@ export class LabServantHealth extends Context.Service<
   {
     /** `target` is an environment id or `"source"`. */
     readonly check: (target: string) => Effect.Effect<LabServantHealthSummary, LabServantError>;
-    readonly herd: (
-      environmentId: string,
-    ) => Effect.Effect<LabServantHerdDiagnostics, LabServantError>;
+    readonly herd: (target: string) => Effect.Effect<LabServantHerdDiagnostics, LabServantError>;
+    /** Live normalized `APP_URL` from the source checkout's `.env`, or `null` when absent/invalid. */
+    readonly sourceSiteUrl: Effect.Effect<string | null>;
   }
 >()("t3/labservant/LabServantHealth") {}
 
@@ -251,8 +252,8 @@ const make = Effect.gen(function* () {
     } satisfies LabServantHealthSummary;
   });
 
-  const herd = Effect.fn("LabServantHealth.herd")(function* (environmentId: string) {
-    const { path: root } = yield* core.workingPath(environmentId, { allowBusy: true });
+  const herd = Effect.fn("LabServantHealth.herd")(function* (target: string) {
+    const { path: root } = yield* core.workingPath(target, { allowBusy: true });
     if (!(yield* settings.capabilities).herd)
       return {
         available: false,
@@ -273,7 +274,8 @@ const make = Effect.gen(function* () {
     const problems =
       runtime === undefined ? [HERD_STATUS_UNAVAILABLE] : herdRuntimeProblems(runtime);
     const site = herdSite(siteText);
-    if (site === undefined) problems.push(HERD_SITE_UNAVAILABLE);
+    if (site === undefined && target !== LABSERVANT_SOURCE_TARGET)
+      problems.push(HERD_SITE_UNAVAILABLE);
     return {
       available: true,
       linked: site !== undefined,
@@ -286,7 +288,14 @@ const make = Effect.gen(function* () {
     } satisfies LabServantHerdDiagnostics;
   });
 
-  return LabServantHealth.of({ check, herd });
+  const sourceSiteUrl = core.context.pipe(
+    Effect.flatMap(({ sourcePath }) => readOr(path.join(sourcePath, ".env"), "")),
+    Effect.map((text) => normalizeSiteUrl(parseEnv(text).APP_URL)),
+    Effect.orElseSucceed(() => null),
+    Effect.withSpan("LabServantHealth.sourceSiteUrl"),
+  );
+
+  return LabServantHealth.of({ check, herd, sourceSiteUrl });
 });
 
 export const layer = Layer.effect(LabServantHealth, make);

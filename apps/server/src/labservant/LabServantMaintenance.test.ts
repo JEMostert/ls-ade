@@ -613,7 +613,7 @@ describe("LabServantMaintenance", () => {
   );
 
   it.effect("tasks run with their environment, and the login link comes from artisan", () =>
-    withMaintenance(({ env, act, calls, finished, maintenance, controls }) =>
+    withMaintenance(({ env, sourcePath, act, calls, finished, maintenance, controls }) =>
       Effect.gen(function* () {
         expect(maintenance.tasks.map((task) => task.id)).toContain("migrate-status");
         expect(Object.keys(maintenance.tasks[0]!).sort()).toEqual([
@@ -640,6 +640,11 @@ describe("LabServantMaintenance", () => {
           _tag: "url",
           url: "https://amsterdam.test/login/signed?signature=abc",
         });
+        expect(yield* act({ _tag: "loginLink", environmentId: "source" })).toEqual({
+          _tag: "url",
+          url: "https://amsterdam.test/login/signed?signature=abc",
+        });
+        expect(calls("artisan labservant:login:signed").at(-1)?.cwd).toBe(sourcePath);
         controls.loginOutput = "Something else\n";
         expect(yield* refusalOf(act({ _tag: "loginLink", environmentId: env.id }))).toContain(
           "LabServantCommandError",

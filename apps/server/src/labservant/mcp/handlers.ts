@@ -493,7 +493,7 @@ export const layer = McpToolAccess.toLayer(
         ),
       ),
       login_link: McpToolAccess.reads(({ environment }) =>
-        targetOf(environment, { environmentOnly: true }).pipe(
+        targetOf(environment).pipe(
           Effect.flatMap(({ caller, target }) =>
             act(caller, { _tag: "loginLink", environmentId: target }),
           ),
@@ -503,7 +503,7 @@ export const layer = McpToolAccess.toLayer(
       ),
       open_on_host: McpToolAccess.reads(({ environment, app }) => {
         const inBrowser = app === "site" || app === "login";
-        return targetOf(environment, { environmentOnly: inBrowser }).pipe(
+        return targetOf(environment).pipe(
           Effect.flatMap(({ caller, target }) =>
             act(
               caller,
